@@ -18,7 +18,8 @@ ftb_preview_init=${ftb_preview_init//__FTB_COMPCAP__/${(q)compcap_file}}
 ftb_preview_init=${ftb_preview_init//__FTB_GROUPS__/${(q)groups_file}}
 
 # Inject the dump of 'words'
-ftb_preview_init=${ftb_preview_init//__FTB_WORDS_DUMP__/$(typeset -p words)}
+# (built here rather than with $(typeset -p words), which forks)
+ftb_preview_init=${ftb_preview_init//__FTB_WORDS_DUMP__/"typeset -a words=( ${(@qq)words} )"}
 
 # command substitution strips all trailing newlines from the output
 ftb_preview_init+=$'\n'
@@ -71,7 +72,12 @@ if (( ! use_tmux_popup )); then
   echoti cnorm >/dev/tty 2>/dev/null
 fi
 
-command cat > $tmp_dir/completions.$$
+# copy stdin without forking cat
+zmodload -F zsh/system b:sysread
+{
+  local chunk
+  while sysread -s 65536 chunk; do builtin print -rn -- "$chunk"; done
+} > $tmp_dir/completions.$$
 
 local fzf_default_opts=''
 if [[ "$use_fzf_default_opts" == "yes" ]]; then
@@ -101,5 +107,6 @@ if (( ! use_tmux_popup )); then
   echoti cuu1 >/dev/tty
 fi
 
-command rm $tmp_dir/*.$$ 2>/dev/null
+zmodload -F zsh/files b:zf_rm
+zf_rm -f -- $tmp_dir/*.$$(N)
 return $ret
